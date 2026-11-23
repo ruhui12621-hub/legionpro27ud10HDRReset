@@ -24,6 +24,9 @@ Extract the ZIP and run `Install.bat`.
 The installer creates a Windows startup entry and launches HDRReset.
 > [!IMPORTANT]
 > Enable **DDC/CI** in your monitor's OSD settings before running HDRReset.
+
+Update: The current version supports HDR mode switching. Click the system tray icon to open the interactive interface.
+
 ## Compatibility
 
 **Tested on:**
