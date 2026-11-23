@@ -25,7 +25,9 @@ The installer creates a Windows startup entry and launches HDRReset.
 > [!IMPORTANT]
 > Enable **DDC/CI** in your monitor's OSD settings.
 
-Update: The current version supports HDR mode switching. Click the system tray icon to open the interactive interface.
+Update: 
+
+The current version supports HDR mode switching. Click the system tray icon to open the interactive interface.
 
 ## Compatibility
 
