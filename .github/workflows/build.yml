@@ -89,11 +89,33 @@ jobs:
           Write-Host "Created $zip"
           Get-Item $zip | Select-Object Name, Length
 
+      - name: Prepare named folder for Actions artifact
+        shell: pwsh
+        run: |
+          $packageRoot = Join-Path $env:RUNNER_TEMP "HDRReset-package"
+          $artifactRoot = Join-Path $env:RUNNER_TEMP "HDRReset-artifact"
+          $namedFolder = Join-Path $artifactRoot "HDRReset"
+
+          if (Test-Path $artifactRoot) {
+            Remove-Item $artifactRoot -Recurse -Force
+          }
+
+          New-Item -ItemType Directory -Path $namedFolder -Force | Out-Null
+          Copy-Item (Join-Path $packageRoot "*") $namedFolder -Recurse -Force
+
+          if (-not (Test-Path (Join-Path $namedFolder "Install.bat")) -or
+              -not (Test-Path (Join-Path $namedFolder "HDRReset/bin/Release/net8.0-windows/win-x64/publish/HDRReset.exe"))) {
+            throw "Named artifact folder layout validation failed."
+          }
+
+          Write-Host "Actions artifact layout:"
+          Get-ChildItem $artifactRoot -Recurse | Select-Object FullName
+
       - name: Upload folder as Actions artifact
         uses: actions/upload-artifact@v4
         with:
           name: HDRReset
-          path: ${{ runner.temp }}/HDRReset-package/
+          path: ${{ runner.temp }}/HDRReset-artifact/
           if-no-files-found: error
           retention-days: 14
 
