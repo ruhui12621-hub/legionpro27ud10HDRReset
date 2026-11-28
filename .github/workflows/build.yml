@@ -70,7 +70,7 @@ jobs:
           Write-Host "Package layout validated:"
           Get-ChildItem $packageRoot -Recurse | Select-Object FullName
 
-      - name: Create HDRReset.zip
+      - name: Create release ZIP
         shell: pwsh
         run: |
           $packageRoot = Join-Path $env:RUNNER_TEMP "HDRReset-package"
@@ -89,11 +89,11 @@ jobs:
           Write-Host "Created $zip"
           Get-Item $zip | Select-Object Name, Length
 
-      - name: Upload build artifact
+      - name: Upload folder as Actions artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HDRReset-package
-          path: HDRReset.zip
+          name: HDRReset
+          path: ${{ runner.temp }}/HDRReset-package/
           if-no-files-found: error
           retention-days: 14
 
