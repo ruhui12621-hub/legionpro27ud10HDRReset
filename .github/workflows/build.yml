@@ -47,7 +47,14 @@ jobs:
             $latestVersion = $null
 
             foreach ($tag in $tags) {
-              if ($tag -match '^v(?<version>\d+(?:\.\d+){0,2})
+              if ($tag -match '^v(?<version>\d+(?:\.\d+){0,2})$') {
+                $parts = $Matches.version.Split('.')
+                $major = [int]$parts[0]
+                $minor = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
+                $patch = if ($parts.Length -ge 3) { [int]$parts[2] } else { 0 }
+                $latestVersion = [version]::new($major, $minor, $patch)
+                break
+              }
             }
 
             if ($null -eq $latestVersion) {
