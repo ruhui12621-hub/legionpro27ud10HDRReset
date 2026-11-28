@@ -70,25 +70,6 @@ jobs:
           Write-Host "Package layout validated:"
           Get-ChildItem $packageRoot -Recurse | Select-Object FullName
 
-      - name: Create release ZIP
-        shell: pwsh
-        run: |
-          $packageRoot = Join-Path $env:RUNNER_TEMP "HDRReset-package"
-          $zip = Join-Path $env:GITHUB_WORKSPACE "HDRReset.zip"
-
-          if (Test-Path $zip) {
-            Remove-Item $zip -Force
-          }
-
-          Compress-Archive -Path (Join-Path $packageRoot "*") -DestinationPath $zip -CompressionLevel Optimal
-
-          if (-not (Test-Path $zip)) {
-            throw "HDRReset.zip was not created."
-          }
-
-          Write-Host "Created $zip"
-          Get-Item $zip | Select-Object Name, Length
-
       - name: Prepare named folder for Actions artifact
         shell: pwsh
         run: |
@@ -110,6 +91,42 @@ jobs:
 
           Write-Host "Actions artifact layout:"
           Get-ChildItem $artifactRoot -Recurse | Select-Object FullName
+
+      - name: Create release ZIP
+        shell: pwsh
+        run: |
+          $artifactRoot = Join-Path $env:RUNNER_TEMP "HDRReset-artifact"
+          $zip = Join-Path $env:GITHUB_WORKSPACE "HDRReset.zip"
+
+          if (-not (Test-Path (Join-Path $artifactRoot "HDRReset/Install.bat")) -or
+              -not (Test-Path (Join-Path $artifactRoot "HDRReset/HDRReset/bin/Release/net8.0-windows/win-x64/publish/HDRReset.exe"))) {
+            throw "Release package layout validation failed."
+          }
+
+          if (Test-Path $zip) {
+            Remove-Item $zip -Force
+          }
+
+          # Archive the parent directory so HDRReset.zip contains a top-level HDRReset folder.
+          Compress-Archive -Path (Join-Path $artifactRoot "*") -DestinationPath $zip -CompressionLevel Optimal
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName })
+            if (-not ($entries -contains "HDRReset/Install.bat") -or
+                -not ($entries -contains "HDRReset/HDRReset/bin/Release/net8.0-windows/win-x64/publish/HDRReset.exe")) {
+              throw "Release ZIP does not contain the required top-level HDRReset folder."
+            }
+            Write-Host "Verified ZIP entries:"
+            $entries | Select-Object -First 20
+          }
+          finally {
+            $archive.Dispose()
+          }
+
+          Write-Host "Created and verified $zip"
+          Get-Item $zip | Select-Object Name, Length
 
       - name: Upload folder as Actions artifact
         uses: actions/upload-artifact@v4
