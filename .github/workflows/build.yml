@@ -47,8 +47,130 @@ jobs:
             $latestVersion = $null
 
             foreach ($tag in $tags) {
-              if ($tag -match '^v(?<version>\d+\.\d+\.\d+)$') {
-                $latestVersion = [version]$Matches.version
+              if ($tag -match '^v(?<version>\d+(?:\.\d+){0,2})
+            }
+
+            if ($null -eq $latestVersion) {
+              $version = "1.0.0"
+            }
+            else {
+              $version = "$($latestVersion.Major).$($latestVersion.Minor).$($latestVersion.Build + 1)"
+            }
+          }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Release version: v$version"
+
+      - name: Publish self-contained Windows x64 application
+        shell: pwsh
+        run: |
+          $project = "HDRReset/HDRReset/HDRReset.csproj"
+          $publishRelative = "bin/Release/net8.0-windows/win-x64/publish"
+          $packageRoot = Join-Path $env:RUNNER_TEMP "HDRReset-package"
+          $appRoot = Join-Path $packageRoot "HDRReset"
+          $publishDir = Join-Path $appRoot $publishRelative
+          $version = "${{ steps.version.outputs.version }}"
+          $assemblyVersion = "$version.0"
+
+          if (Test-Path $packageRoot) {
+            Remove-Item $packageRoot -Recurse -Force
+          }
+
+          New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
+
+          dotnet publish $project --configuration Release --runtime win-x64 --self-contained true --output $publishDir -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false -p:Version=$version -p:AssemblyVersion=$assemblyVersion -p:FileVersion=$assemblyVersion -p:InformationalVersion=$version
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "dotnet publish failed with exit code $LASTEXITCODE"
+          }
+
+          $installerSource = "HDRReset/Install.bat"
+          $installerTarget = Join-Path $packageRoot "Install.bat"
+          if (-not (Test-Path $installerSource)) {
+            throw "Installer source not found: $installerSource"
+          }
+          Copy-Item $installerSource $installerTarget
+
+          $exe = Join-Path $publishDir "HDRReset.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Published executable not found: $exe"
+          }
+
+          $installer = Get-Content $installerTarget -Raw
+          if ($installer -notmatch 'set "APPDIR=%BASE%HDRReset"' -or
+              $installer -notmatch 'bin\\Release\\net8\.0-windows\\win-x64\\publish\\HDRReset\.exe') {
+            throw "Install.bat path does not match the package layout."
+          }
+
+          Write-Host "Package layout validated:"
+          Get-ChildItem $packageRoot -Recurse | Select-Object FullName
+
+      - name: Create release ZIP
+        shell: pwsh
+        run: |
+          $packageRoot = Join-Path $env:RUNNER_TEMP "HDRReset-package"
+          $zip = Join-Path $env:GITHUB_WORKSPACE "HDRReset.zip"
+
+          if (Test-Path $zip) {
+            Remove-Item $zip -Force
+          }
+
+          Compress-Archive -Path (Join-Path $packageRoot "*") -DestinationPath $zip -CompressionLevel Optimal
+
+          if (-not (Test-Path $zip)) {
+            throw "HDRReset.zip was not created."
+          }
+
+          Write-Host "Created $zip"
+          Get-Item $zip | Select-Object Name, Length
+
+      - name: Prepare named folder for Actions artifact
+        shell: pwsh
+        run: |
+          $packageRoot = Join-Path $env:RUNNER_TEMP "HDRReset-package"
+          $artifactRoot = Join-Path $env:RUNNER_TEMP "HDRReset-artifact"
+          $namedFolder = Join-Path $artifactRoot "HDRReset"
+
+          if (Test-Path $artifactRoot) {
+            Remove-Item $artifactRoot -Recurse -Force
+          }
+
+          New-Item -ItemType Directory -Path $namedFolder -Force | Out-Null
+          Copy-Item (Join-Path $packageRoot "*") $namedFolder -Recurse -Force
+
+          if (-not (Test-Path (Join-Path $namedFolder "Install.bat")) -or
+              -not (Test-Path (Join-Path $namedFolder "HDRReset/bin/Release/net8.0-windows/win-x64/publish/HDRReset.exe"))) {
+            throw "Named artifact folder layout validation failed."
+          }
+
+          Write-Host "Actions artifact layout:"
+          Get-ChildItem $artifactRoot -Recurse | Select-Object FullName
+
+      - name: Upload folder as Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HDRReset
+          path: ${{ runner.temp }}/HDRReset-artifact/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: HDRReset v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          files: HDRReset.zip
+          overwrite_files: true
+          fail_on_unmatched_files: true
+) {
+                $parts = $Matches.version.Split('.')
+                $major = [int]$parts[0]
+                $minor = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
+                $patch = if ($parts.Length -ge 3) { [int]$parts[2] } else { 0 }
+                $latestVersion = [version]::new($major, $minor, $patch)
                 break
               }
             }
