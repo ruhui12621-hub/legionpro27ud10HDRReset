@@ -1,0 +1,106 @@
+name: Build HDRReset
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hdrreset-build-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish self-contained Windows x64 application
+        shell: pwsh
+        run: |
+          $project = "HDRReset/HDRReset/HDRReset.csproj"
+          $publishRelative = "bin/Release/net8.0-windows/win-x64/publish"
+          $packageRoot = Join-Path $env:RUNNER_TEMP "HDRReset-package"
+          $appRoot = Join-Path $packageRoot "HDRReset"
+          $publishDir = Join-Path $appRoot $publishRelative
+
+          if (Test-Path $packageRoot) {
+            Remove-Item $packageRoot -Recurse -Force
+          }
+
+          New-Item -ItemType Directory -Path $publishDir -Force | Out-Null
+
+          dotnet publish $project --configuration Release --runtime win-x64 --self-contained true --output $publishDir -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "dotnet publish failed with exit code $LASTEXITCODE"
+          }
+
+          $installerSource = "HDRReset/Install.bat"
+          $installerTarget = Join-Path $packageRoot "Install.bat"
+          if (-not (Test-Path $installerSource)) {
+            throw "Installer source not found: $installerSource"
+          }
+          Copy-Item $installerSource $installerTarget
+
+          $exe = Join-Path $publishDir "HDRReset.exe"
+          if (-not (Test-Path $exe)) {
+            throw "Published executable not found: $exe"
+          }
+
+          $installer = Get-Content $installerTarget -Raw
+          if ($installer -notmatch 'set "APPDIR=%BASE%HDRReset"' -or
+              $installer -notmatch 'bin\\Release\\net8\.0-windows\\win-x64\\publish\\HDRReset\.exe') {
+            throw "Install.bat path does not match the package layout."
+          }
+
+          Write-Host "Package layout validated:"
+          Get-ChildItem $packageRoot -Recurse | Select-Object FullName
+
+      - name: Create HDRReset.zip
+        shell: pwsh
+        run: |
+          $packageRoot = Join-Path $env:RUNNER_TEMP "HDRReset-package"
+          $zip = Join-Path $env:GITHUB_WORKSPACE "HDRReset.zip"
+
+          if (Test-Path $zip) {
+            Remove-Item $zip -Force
+          }
+
+          Compress-Archive -Path (Join-Path $packageRoot "*") -DestinationPath $zip -CompressionLevel Optimal
+
+          if (-not (Test-Path $zip)) {
+            throw "HDRReset.zip was not created."
+          }
+
+          Write-Host "Created $zip"
+          Get-Item $zip | Select-Object Name, Length
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HDRReset-package
+          path: HDRReset.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub Release asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: HDRReset.zip
+          overwrite_files: true
+          fail_on_unmatched_files: true
