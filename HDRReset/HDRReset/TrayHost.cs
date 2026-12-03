@@ -309,6 +309,11 @@ namespace HDRReset
 
         private void Program_StateChanged(object? sender, EventArgs e)
         {
+            // 界面没开着就直接返回，不为没人看的快照做一次数组深拷贝。
+            // 界面启动后由 AcceptUiAsync 主动推送一次完整快照，不会漏。
+            if (Volatile.Read(ref pipeWriter) == null)
+                return;
+
             _ = SendToUiAsync(new PipeMessage
             {
                 Type = "Snapshot",

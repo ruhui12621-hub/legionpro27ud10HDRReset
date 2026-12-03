@@ -31,6 +31,8 @@ namespace HDRReset
         private static volatile byte currentHdrMode = DefaultHdrMode;
         private static TimeSpan refreshInterval = TimeSpan.FromMinutes(30);
         private static Timer? refreshTimer;
+        // 内部一律以 UTC 计时，仅在向界面输出时转成本地时间。
+        // 这样系统校时或夏令时切换不会让下一次刷新被推迟或提前。
         private static DateTime nextRefreshTime = DateTime.MinValue;
         private static bool initialized;
 
@@ -128,7 +130,7 @@ namespace HDRReset
                 {
                     HdrMode = currentHdrMode,
                     RefreshIntervalSeconds = (int)refreshInterval.TotalSeconds,
-                    NextRefreshTime = nextRefreshTime,
+                    NextRefreshTime = nextRefreshTime.ToLocalTime(),
                     Records = History.ConvertAll(r => new RefreshResult
                     {
                         Type = r.Type,
@@ -210,10 +212,10 @@ namespace HDRReset
 
                 if (refreshTimer != null)
                 {
-                    nextRefreshTime = DateTime.Now + refreshInterval;
+                    nextRefreshTime = DateTime.UtcNow + refreshInterval;
                     refreshTimer.Change(refreshInterval, Timeout.InfiniteTimeSpan);
                     if (History.Count > 0)
-                        History[History.Count - 1].NextRefreshTime = nextRefreshTime;
+                        History[History.Count - 1].NextRefreshTime = nextRefreshTime.ToLocalTime();
                 }
             }
 
@@ -281,7 +283,7 @@ namespace HDRReset
             }
 
             DateTime refreshedAt = DateTime.Now;
-            nextRefreshTime = refreshedAt + refreshInterval;
+            nextRefreshTime = DateTime.UtcNow + refreshInterval;
 
             if (refreshTimer == null)
             {
@@ -297,7 +299,7 @@ namespace HDRReset
             {
                 Type = type,
                 RefreshTime = refreshedAt,
-                NextRefreshTime = nextRefreshTime,
+                NextRefreshTime = nextRefreshTime.ToLocalTime(),
                 Success = success,
                 Error = error,
                 Win32ErrorCode = win32ErrorCode,
@@ -316,7 +318,7 @@ namespace HDRReset
         {
             lock (RefreshLock)
             {
-                TimeSpan remaining = nextRefreshTime - DateTime.Now;
+                TimeSpan remaining = nextRefreshTime - DateTime.UtcNow;
                 if (remaining > TimeSpan.Zero)
                 {
                     refreshTimer?.Change(remaining, Timeout.InfiniteTimeSpan);
