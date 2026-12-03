@@ -31,9 +31,18 @@ namespace HDRReset
         private static volatile byte currentHdrMode = DefaultHdrMode;
         private static TimeSpan refreshInterval = TimeSpan.FromMinutes(30);
         private static Timer? refreshTimer;
-        // 内部一律以 UTC 计时，仅在向界面输出时转成本地时间。
-        // 这样系统校时或夏令时切换不会让下一次刷新被推迟或提前。
-        private static DateTime nextRefreshTime = DateTime.MinValue;
+        // 单调时钟负责调度；本地时间仅用于显示，不参与计时。
+        private static long refreshStartedTimestamp;
+
+        private static TimeSpan RemainingRefreshTime() =>
+            refreshInterval - Stopwatch.GetElapsedTime(refreshStartedTimestamp);
+
+        private static DateTime NextRefreshLocalTime()
+        {
+            if (refreshTimer == null) return DateTime.MinValue;
+            TimeSpan remaining = RemainingRefreshTime();
+            return DateTime.Now + (remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+        }
         private static bool initialized;
 
         internal static event EventHandler? StateChanged;
@@ -130,7 +139,7 @@ namespace HDRReset
                 {
                     HdrMode = currentHdrMode,
                     RefreshIntervalSeconds = (int)refreshInterval.TotalSeconds,
-                    NextRefreshTime = nextRefreshTime.ToLocalTime(),
+                    NextRefreshTime = NextRefreshLocalTime(),
                     Records = History.ConvertAll(r => new RefreshResult
                     {
                         Type = r.Type,
@@ -212,10 +221,10 @@ namespace HDRReset
 
                 if (refreshTimer != null)
                 {
-                    nextRefreshTime = DateTime.UtcNow + refreshInterval;
+                    refreshStartedTimestamp = Stopwatch.GetTimestamp();
                     refreshTimer.Change(refreshInterval, Timeout.InfiniteTimeSpan);
                     if (History.Count > 0)
-                        History[History.Count - 1].NextRefreshTime = nextRefreshTime.ToLocalTime();
+                        History[History.Count - 1].NextRefreshTime = NextRefreshLocalTime();
                 }
             }
 
@@ -283,7 +292,7 @@ namespace HDRReset
             }
 
             DateTime refreshedAt = DateTime.Now;
-            nextRefreshTime = DateTime.UtcNow + refreshInterval;
+            refreshStartedTimestamp = Stopwatch.GetTimestamp();
 
             if (refreshTimer == null)
             {
@@ -299,7 +308,7 @@ namespace HDRReset
             {
                 Type = type,
                 RefreshTime = refreshedAt,
-                NextRefreshTime = nextRefreshTime.ToLocalTime(),
+                NextRefreshTime = NextRefreshLocalTime(),
                 Success = success,
                 Error = error,
                 Win32ErrorCode = win32ErrorCode,
@@ -318,7 +327,8 @@ namespace HDRReset
         {
             lock (RefreshLock)
             {
-                TimeSpan remaining = nextRefreshTime - DateTime.UtcNow;
+                if (refreshTimer == null) return;
+                TimeSpan remaining = RemainingRefreshTime();
                 if (remaining > TimeSpan.Zero)
                 {
                     refreshTimer?.Change(remaining, Timeout.InfiniteTimeSpan);
