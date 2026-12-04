@@ -84,3 +84,7 @@ Dolby Vision : 开
 独占全屏游戏启用HDR会退出杜比视界，使用无边框窗口
 
 </details>
+
+## Firmware-level HDR dimming repair
+
+This repair writes to the monitor's firmware and only supports an exact match to the verified firmware in the checked Flash range. It requires 64-bit Windows and a direct HDMI connection to an AMD GPU. **A failed or interrupted flash can brick the monitor.** [View the firmware repair project](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix)
