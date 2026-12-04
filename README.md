@@ -85,6 +85,12 @@ Dolby Vision : 开
 
 </details>
 
+## License
+
+The original program code is available under the [BSD Zero Clause License (0BSD)](LICENSE). You are welcome to use, copy, modify, and redistribute it for any purpose, including commercial use, without attribution.
+
+Third-party components and external reference data retain their own terms.
+
 ## Standalone HDR dimming firmware repair
 
 This repair writes to the monitor's firmware and only supports an exact match to the verified firmware in the checked Flash range. It requires 64-bit Windows and a direct HDMI connection to an AMD GPU. **A failed or interrupted flash can brick the monitor.** [View the firmware repair project](https://github.com/ruhui12621-hub/lenovo-legion-27ud10-hdr-fix)
